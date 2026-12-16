@@ -148,9 +148,35 @@ label.field textarea { min-height: 76px; resize: vertical; }
   z-index: 30; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: calc(100% - 32px);
 }
 #toast.show { opacity: 1; }
+
+#welcome {
+  position: fixed; inset: 0; z-index: 50; display: grid; place-items: center;
+  padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  background: var(--bg); text-align: center; transition: opacity .35s ease; touch-action: manipulation;
+}
+#welcome.leaving { opacity: 0; pointer-events: none; }
+.welcome-emoji { font-size: 56px; line-height: 1; }
+#welcome h1 { font-size: 28px; margin: 14px 0 28px; }
+.welcome-actions { display: flex; gap: 16px; justify-content: center; }
+.welcome-actions .btn { min-width: 112px; min-height: 52px; font-size: 18px; border-radius: 14px; }
+#noBtn.flying { position: fixed; z-index: 51; transition: left .25s ease, top .25s ease; }
+@media (prefers-reduced-motion: reduce) {
+  #welcome, #noBtn.flying { transition: none; }
+}
 </style>
 </head>
 <body>
+
+<div id="welcome" role="dialog" aria-modal="true" aria-labelledby="welcomeTitle">
+  <div>
+    <div class="welcome-emoji" aria-hidden="true">💕</div>
+    <h1 id="welcomeTitle">Would you like to go on a date?</h1>
+    <div class="welcome-actions">
+      <button type="button" class="btn primary" id="yesBtn">Yes</button>
+      <button type="button" class="btn" id="noBtn" tabindex="-1">No</button>
+    </div>
+  </div>
+</div>
 
 <main>
   <section data-view="pick">
@@ -741,6 +767,58 @@ function handleShared() {
   openEdit(null, { name: name.slice(0, 200), link: url });
 }
 
+// ---------- welcome screen ----------
+function setupWelcome(onDone) {
+  const wrap = $('#welcome');
+  const yes = $('#yesBtn');
+  const no = $('#noBtn');
+  const root = document.documentElement;
+  const behind = [$('main'), $('nav.tabs')];
+  root.style.overflow = 'hidden';
+  behind.forEach((el) => { el.inert = true; });
+
+  // "No" jumps away before a tap or click can land: hover catches the mouse,
+  // pointerdown catches a finger, and click/keyboard are caught as a last resort.
+  const flee = (e) => {
+    if (e && e.cancelable) e.preventDefault();
+    const r = no.getBoundingClientRect();
+    if (!no.classList.contains('flying')) {
+      no.style.left = `${r.left}px`;
+      no.style.top = `${r.top}px`;
+      no.classList.add('flying');
+      void no.offsetWidth; // start the first jump from where the button was
+    }
+    const y = yes.getBoundingClientRect();
+    const px = e && typeof e.clientX === 'number' && e.clientX ? e.clientX : r.left + r.width / 2;
+    const py = e && typeof e.clientY === 'number' && e.clientY ? e.clientY : r.top + r.height / 2;
+    const m = 16;
+    let spot;
+    for (let i = 0; i < 40; i++) {
+      const x = m + Math.random() * Math.max(0, innerWidth - r.width - 2 * m);
+      const t = m + Math.random() * Math.max(0, innerHeight - r.height - 2 * m);
+      const hitsYes = x < y.right + 12 && x + r.width > y.left - 12 && t < y.bottom + 12 && t + r.height > y.top - 12;
+      const farFromPointer = Math.hypot(x + r.width / 2 - px, t + r.height / 2 - py) > 140;
+      spot = { x, t };
+      if (!hitsYes && farFromPointer) break;
+    }
+    no.style.left = `${spot.x}px`;
+    no.style.top = `${spot.t}px`;
+  };
+  no.addEventListener('pointerenter', flee);
+  no.addEventListener('pointerdown', flee);
+  no.addEventListener('click', flee);
+  no.addEventListener('keydown', flee);
+  addEventListener('resize', () => { if (!wrap.hidden && no.classList.contains('flying')) flee(); });
+
+  yes.addEventListener('click', () => {
+    wrap.classList.add('leaving');
+    root.style.overflow = '';
+    behind.forEach((el) => { el.inert = false; });
+    setTimeout(() => { wrap.hidden = true; onDone(); }, 350);
+  });
+  yes.focus();
+}
+
 // ---------- wire up ----------
 for (const b of document.querySelectorAll('nav [data-go]')) b.addEventListener('click', () => show(b.dataset.go));
 $('#addBtn').addEventListener('click', () => openEdit());
@@ -753,7 +831,7 @@ $('#importFile').addEventListener('change', (e) => { const f = e.target.files[0]
 
 load();
 show('pick');
-handleShared();
+setupWelcome(handleShared);
 
 const local = ['localhost', '127.0.0.1'].includes(location.hostname);
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || local)) {

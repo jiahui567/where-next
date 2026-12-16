@@ -1,5 +1,5 @@
 // Bump CACHE whenever you change a file, so phones pick up the new version.
-const CACHE = 'where-next-v1';
+const CACHE = 'where-next-v2';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', (event) => {
